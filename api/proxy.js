@@ -1,7 +1,7 @@
 const https = require('https');
 
 module.exports = function handler(req, res) {
-  const sbHost = ['cbxrayxcjrgrbmrfffhq', 'supabase', 'co'].join('.');
+  const sbHost = ['cbxrayxcjrgbrbmrfffhq', 'supabase', 'co'].join('.');
 
   const headers = { ...req.headers, host: sbHost };
   delete headers['connection'];

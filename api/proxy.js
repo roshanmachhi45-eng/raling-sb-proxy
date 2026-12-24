@@ -1,37 +1,53 @@
-export const config = {
-  runtime: 'edge',
-};
-
-export default async function handler(req) {
+module.exports = async function handler(req, res) {
   const sbHost = ['cbxrayxcjrgrbmrfffhq', 'supabase', 'co'].join('.');
-  const url = new URL(req.url);
-  const targetUrl = `https://${sbHost}${url.pathname}${url.search}`;
+  const targetUrl = `https://${sbHost}${req.url}`;
 
-  const headers = new Headers(req.headers);
-  headers.delete('host');
-  headers.delete('x-forwarded-host');
-  headers.delete('x-forwarded-for');
-  headers.delete('x-vercel-id');
+  const headers = {};
+  for (const [key, value] of Object.entries(req.headers)) {
+    const k = key.toLowerCase();
+    if (
+      k === 'host' ||
+      k === 'connection' ||
+      k === 'content-length' ||
+      k.startsWith('x-vercel') ||
+      k.startsWith('x-forwarded') ||
+      k.startsWith('cf-')
+    ) {
+      continue;
+    }
+    headers[key] = value;
+  }
 
-  const res = await fetch(targetUrl, {
+  let body;
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    body = Buffer.concat(chunks);
+  }
+
+  const upstream = await fetch(targetUrl, {
     method: req.method,
     headers,
-    body: req.method !== 'GET' && req.method !== 'HEAD' ? req.body : undefined,
+    body,
     redirect: 'manual',
   });
 
-  const resHeaders = new Headers(res.headers);
-  const loc = resHeaders.get('location');
-  if (loc && loc.includes(sbHost)) {
-    resHeaders.set(
-      'location',
-      loc.replace(`https://${sbHost}`, 'https://ralinggame.com' + '/sb')
-    );
-  }
-
-  return new Response(res.body, {
-    status: res.status,
-    statusText: res.statusText,
-    headers: resHeaders,
+  res.statusCode = upstream.status;
+  upstream.headers.forEach((value, key) => {
+    const k = key.toLowerCase();
+    if (k === 'content-encoding' || k === 'transfer-encoding') return;
+    if (k === 'location' && value.includes(sbHost)) {
+      res.setHeader(
+        key,
+        value.replace(`https://${sbHost}`, 'https://ralinggame.com' + '/sb')
+      );
+    } else {
+      res.setHeader(key, value);
+    }
   });
-}
+
+  const arrayBuffer = await upstream.arrayBuffer();
+  res.end(Buffer.from(arrayBuffer));
+};

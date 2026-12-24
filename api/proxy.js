@@ -5,11 +5,7 @@ export const config = {
 export default async function handler(req) {
   const sbHost = ['cbxrayxcjrgrbmrfffhq', 'supabase', 'co'].join('.');
   const url = new URL(req.url);
-  const path = url.searchParams.get('path') || '/';
-  url.searchParams.delete('path');
-
-  const query = url.searchParams.toString();
-  const targetUrl = `https://${sbHost}${path}${query ? '?' + query : ''}`;
+  const targetUrl = `https://${sbHost}${url.pathname}${url.search}`;
 
   const headers = new Headers(req.headers);
   headers.delete('host');

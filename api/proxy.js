@@ -1,53 +1,46 @@
-module.exports = async function handler(req, res) {
+const https = require('https');
+
+module.exports = function handler(req, res) {
   const sbHost = ['cbxrayxcjrgrbmrfffhq', 'supabase', 'co'].join('.');
-  const targetUrl = `https://${sbHost}${req.url}`;
 
-  const headers = {};
-  for (const [key, value] of Object.entries(req.headers)) {
-    const k = key.toLowerCase();
-    if (
-      k === 'host' ||
-      k === 'connection' ||
-      k === 'content-length' ||
-      k.startsWith('x-vercel') ||
-      k.startsWith('x-forwarded') ||
-      k.startsWith('cf-')
-    ) {
-      continue;
+  const headers = { ...req.headers, host: sbHost };
+  delete headers['connection'];
+  delete headers['content-length'];
+  Object.keys(headers).forEach((k) => {
+    const lower = k.toLowerCase();
+    if (lower.startsWith('x-vercel') || lower.startsWith('x-forwarded') || lower.startsWith('cf-')) {
+      delete headers[k];
     }
-    headers[key] = value;
-  }
+  });
 
-  let body;
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    const chunks = [];
-    for await (const chunk of req) {
-      chunks.push(chunk);
-    }
-    body = Buffer.concat(chunks);
-  }
-
-  const upstream = await fetch(targetUrl, {
+  const options = {
+    hostname: sbHost,
+    port: 443,
+    path: req.url,
     method: req.method,
     headers,
-    body,
-    redirect: 'manual',
-  });
+  };
 
-  res.statusCode = upstream.status;
-  upstream.headers.forEach((value, key) => {
-    const k = key.toLowerCase();
-    if (k === 'content-encoding' || k === 'transfer-encoding') return;
-    if (k === 'location' && value.includes(sbHost)) {
-      res.setHeader(
-        key,
-        value.replace(`https://${sbHost}`, 'https://ralinggame.com' + '/sb')
+  const proxyReq = https.request(options, (proxyRes) => {
+    const outHeaders = { ...proxyRes.headers };
+    delete outHeaders['transfer-encoding'];
+
+    if (outHeaders.location && outHeaders.location.includes(sbHost)) {
+      outHeaders.location = outHeaders.location.replace(
+        `https://${sbHost}`,
+        'https://ralinggame.com' + '/sb'
       );
-    } else {
-      res.setHeader(key, value);
     }
+
+    res.writeHead(proxyRes.statusCode || 200, outHeaders);
+    proxyRes.pipe(res);
   });
 
-  const arrayBuffer = await upstream.arrayBuffer();
-  res.end(Buffer.from(arrayBuffer));
+  proxyReq.on('error', (err) => {
+    res.statusCode = 502;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error: err.message, host: sbHost, path: req.url }));
+  });
+
+  req.pipe(proxyReq);
 };

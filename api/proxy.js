@@ -28,7 +28,7 @@ module.exports = function handler(req, res) {
     if (outHeaders.location && outHeaders.location.includes(sbHost)) {
       outHeaders.location = outHeaders.location.replace(
         `https://${sbHost}`,
-        'https://ralinggame.com' + '/sb'
+        'https://' + sbHost.replace('cbxrayxcjrgrbmrfffhq.supabase.co', 'raling-sb-proxy.vercel.app')
       );
     }
 
